@@ -82,13 +82,13 @@
 # O(1) hash lookup.  Returns the node env, or NULL if absent.
 # This is the ONLY lookup path: every get / contains / set / delete
 # goes through here, and it never touches any other node.
+# [[ on an environment returns NULL for a missing name, so one
+# subscript replaces the old exists() + get() pair (measured: the
+# pair cost ~5.6us per lookup, most of it the two R calls, not the
+# hash).  Stored nodes are environments, never NULL, so NULL can
+# only mean "absent".
 .lookup_node <- function(d, ekey) {
-  table <- .table(d)
-  if (exists(ekey, envir = table, inherits = FALSE)) {
-    get(ekey, envir = table, inherits = FALSE)
-  } else {
-    NULL
-  }
+  .table(d)[[ekey]]
 }
 
 # Insert a brand-new node at the tail.  Caller guarantees ekey is absent.
