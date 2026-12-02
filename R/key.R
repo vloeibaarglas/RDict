@@ -42,13 +42,17 @@
 #     a TypeError, as in Python.  Tuple keys are checked recursively:
 #     every element, at every depth, must itself be hashable.
 #
-# Strings are hex-encoded from their UTF-8 bytes.  That makes the
+# Strings are hex-encoded from their UTF-8 bytes, unless they are
+# pure ASCII (see the fast path in .encode_scalar).  Hex makes the
 # encoding independent of R's per-string encoding mark (UTF-8 vs
 # latin1 vs "bytes"), which is exactly the mark that makes
 # duplicated()/match() miss in R's own string hash (see the R
 # Lean-verify work: a bytes-marked string takes a different hash path).
 # Two strings that are equal as text encode to the same bytes; two
-# strings that differ in any byte encode differently.
+# strings that differ in any byte encode differently.  ASCII needs no
+# hex: its bytes are identical in every encoding, so the fast path
+# uses the string verbatim (with its own "a:" prefix, so it can never
+# collide with the hex "s:" encodings or with "s:NA").
 
 .hex_of_utf8 <- function(x) {
   raw <- charToRaw(enc2utf8(x))
@@ -59,6 +63,9 @@
 .num_encode <- function(x) {
   # x: a single finite/non-finite double (already normalised to double).
   # is.na(NaN) is TRUE in R, so test NaN first or NaN collapses to NA.
+  # Kept as a helper for the double branch of .encode_scalar; the
+  # integer branch below bypasses it (as.character on an integer is
+  # exact and C-level, no sprintf needed).
   if (is.nan(x)) return("num:NaN")
   if (is.na(x)) return("num:NA")
   if (is.infinite(x)) return(if (x > 0) "num:Inf" else "num:-Inf")
@@ -79,13 +86,34 @@
   }
   if (is.character(key)) {
     if (is.na(key)) return("s:NA")
+    # Fast path: a pure-ASCII string is encoding-invariant — its bytes
+    # are identical in UTF-8, latin1 and native encodings — so it can
+    # be used verbatim (normalised to UTF-8 first, so both set and get
+    # take the same path whatever mark the caller passed). The "a:"
+    # prefix keeps it distinct from the hex path ("s:") and from the
+    # "s:NA" encoding of NA_character_. The \x1f byte is excluded
+    # because it is the tuple-part separator (see .encode_key): a
+    # fast-path part containing it could make two different tuples
+    # encode identically. Anything non-ASCII, or containing \x1f,
+    # takes the hex path, which canonicalises the encoding mark.
+    u <- enc2utf8(key)
+    raw <- charToRaw(u)
+    # NB: max() does not accept raw vectors in R; compare as integers
+    # (one C-level call) instead.
+    if (length(raw) == 0L ||
+        (all(as.integer(raw) < 128L) && !any(raw == as.raw(0x1f)))) {
+      return(paste0("a:", u))
+    }
     return(paste0("s:", .hex_of_utf8(key)))
   }
   if (is.logical(key)) {
     if (is.na(key)) return("l:NA")
     return(if (key) "num:1" else "num:0") # True == 1, False == 0
   }
-  if (is.integer(key) || is.double(key)) return(.num_encode(as.numeric(key)))
+  # Integers bypass sprintf: as.character on an integer is exact and
+  # C-level (and paste0("num:", NA_integer_) is "num:NA", as before).
+  if (is.integer(key)) return(paste0("num:", key))
+  if (is.double(key)) return(.num_encode(key))
   if (is.complex(key)) {
     re <- Re(key); im <- Im(key)
     if (is.nan(re) || is.nan(im)) return("c:NaN")

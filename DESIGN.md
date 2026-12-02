@@ -59,9 +59,14 @@ scans the dict, calls `match()`, `ls()`, or `%in%` on the stored keys.
   `hash(-0.0) == hash(0.0)`), including the real and imaginary
   parts of a complex key.
 - Strings are hex-encoded from their UTF-8 bytes, independent of
-  R's per-string encoding mark (UTF-8 vs latin1 vs "bytes").
-  Numbers are encoded with `sprintf("%.17g", x)`, which round-trips
-  a double. `Inf` / `-Inf` have their own encodings.
+  R's per-string encoding mark (UTF-8 vs latin1 vs "bytes") —
+  except pure-ASCII strings, which take a fast path: ASCII bytes
+  are identical in every encoding, so the string is used verbatim
+  (normalised to UTF-8, own `"a:"` prefix, `\x1f` excluded because
+  it is the tuple-part separator). Numbers are encoded with
+  `sprintf("%.17g", x)`, which round-trips a double (integers
+  bypass `sprintf`: `as.character` on an integer is exact).
+  `Inf` / `-Inf` have their own encodings.
 - Attributes do not affect key equality. Names, class (Date,
   POSIXct, …), `dim` and any other attribute on a key are stripped
   before encoding: `c(a = 1)` is the key `1`, and a Date is the key
