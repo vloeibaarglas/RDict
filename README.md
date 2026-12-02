@@ -1,5 +1,9 @@
 # RDict — a Python-style dict for R
 
+[![R-CMD-check](https://github.com/vloeibaarglas/RDict/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/vloeibaarglas/RDict/actions/workflows/R-CMD-check.yaml)
+[![Codecov test coverage](https://codecov.io/gh/vloeibaarglas/RDict/branch/main/graph/badge.svg)](https://codecov.io/gh/vloeibaarglas/RDict)
+[![R](https://img.shields.io/github/languages/top/vloeibaarglas/RDict)](https://github.com/vloeibaarglas/RDict)
+
 > **Warning: this package is in development. The API is not final
 > and may break at any time.**
 

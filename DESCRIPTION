@@ -13,7 +13,7 @@ Description: A mutable, insertion-ordered dictionary whose lookup is
     'copy()', 'fromkeys()', equality, merging with '|', and
     'KeyError' on a missing key.  No dependencies beyond base R
     and 'utils' (for the 'str()' generic).
-License: MIT + file LICENSE
+License: MIT
 Encoding: UTF-8
 Depends: R (>= 4.0.0)
 Imports: utils

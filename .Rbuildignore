@@ -1,6 +1,6 @@
 ^.*\.Rproj$
 ^\.Rproj\.user$
 ^\.github$
-^cran-comments\.md$
 ^README\.Rmd$
+^LICENSE\.md$
 ^\.git$
