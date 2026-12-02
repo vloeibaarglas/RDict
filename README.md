@@ -16,8 +16,7 @@ A mutable, insertion-ordered dictionary for R whose lookup is O(1).
 The API mirrors Python's `dict` — `get()`, `setdefault()`, `pop()`,
 `popitem()`, `update()`, `keys()`, `values()`, `items()`, `clear()`,
 `copy()`, `fromkeys()`, equality, merging with `|`, and `KeyError`
-on a missing key — with no dependencies beyond base R and `utils`
-(for the `str()` generic).
+on a missing key — with no dependencies beyond base R and `utils`.
 
 ## Design
 
@@ -27,11 +26,9 @@ on a missing key — with no dependencies beyond base R and `utils`
   table, so inserts and deletes stay O(1) and order is insertion
   order. Updating a key keeps its place; deleting then re-adding
   moves it to the end.
-- **Keys.** `1L`, `1.0` and `TRUE` are one key; `NULL` is one key;
-  a list / vector is a tuple key. `NA` equals `NA` in its family,
-  `NaN` is its own key, `-0.0` → `0.0`. Attributes on a key are
-  ignored. Functions, environments, dicts and data frames are
-  unhashable.
+- **Python-shaped keys.** Numbers, strings, `NULL` and tuples work
+  as keys the way Python treats them; anything unhashable raises
+  `TypeError`. The exact rules live in `DESIGN.md`.
 - **References.** `d2 <- d` aliases; `d$copy()` is independent;
   `clear()` is O(1).
 
