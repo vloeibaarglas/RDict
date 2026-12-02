@@ -1,0 +1,26 @@
+Package: RDict
+Type: Package
+Title: A Python-Style Dictionary Backed by an R Environment Hash Table
+Version: 0.1.0
+Authors@R: person("Jerry Zhang", role = c("aut", "cre"),
+    email = "vloeibaarglas@users.noreply.github.com")
+Description: A mutable, insertion-ordered dictionary whose lookup is
+    O(1).  Storage is a hashed R environment ('new.env(hash = TRUE)'),
+    exactly as R itself stores environments, plus a doubly-linked list
+    threaded through that table to preserve insertion order.  The API
+    mirrors Python's 'dict': 'get()', 'setdefault()', 'pop()',
+    'popitem()', 'update()', 'keys()', 'values()', 'items()', 'clear()',
+    'copy()', 'fromkeys()', equality, merging with '|', and
+    'KeyError' on a missing key.  No dependencies beyond base R
+    and 'utils' (for the 'str()' generic).
+License: MIT + file LICENSE
+Encoding: UTF-8
+Depends: R (>= 4.0.0)
+Imports: utils
+Suggests:
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+URL: https://github.com/vloeibaarglas/RDict
+BugReports: https://github.com/vloeibaarglas/RDict/issues
+NeedsCompilation: no
+Config/roxygen2/version: 8.1.2
