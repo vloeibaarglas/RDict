@@ -10,6 +10,41 @@
 > **Warning: this package is in development. The API is not final
 > and may break at any time.**
 
+## What is this package
+
+A mutable, insertion-ordered dictionary for R whose lookup is O(1).
+The API mirrors Python's `dict` — `get()`, `setdefault()`, `pop()`,
+`popitem()`, `update()`, `keys()`, `values()`, `items()`, `clear()`,
+`copy()`, `fromkeys()`, equality, merging with `|`, and `KeyError`
+on a missing key — with no dependencies beyond base R and `utils`
+(for the `str()` generic).
+
+## Design
+
+- **Hash table only.** Storage is `new.env(hash = TRUE)`: lookup,
+  insert, delete and `length()` are O(1).
+- **Order is a linked list.** Nodes are threaded through the hash
+  table, so inserts and deletes stay O(1) and order is insertion
+  order. Updating a key keeps its place; deleting then re-adding
+  moves it to the end.
+- **Keys.** `1L`, `1.0` and `TRUE` are one key; `NULL` is one key;
+  a list / vector is a tuple key. `NA` equals `NA` in its family,
+  `NaN` is its own key, `-0.0` → `0.0`. Attributes on a key are
+  ignored. Functions, environments, dicts and data frames are
+  unhashable.
+- **References.** `d2 <- d` aliases; `d$copy()` is independent;
+  `clear()` is O(1).
+
+### Complexity
+
+| Operation | Cost |
+|---|---|
+| get / contains / set existing / delete / pop / popitem / length / clear | O(1) |
+| set new key | O(1) |
+| keys / values / items / copy / update / `==` | O(n) total, O(1) per element |
+
+## Getting started
+
 ```r
 install.packages("pak")                 # once
 pak::pkg_install("vloeibaarglas/RDict")
@@ -27,22 +62,6 @@ d              # {'a': 1.0, 'c': 3.0}
 `RDict(a = 1, b = 2)` stores R doubles, so `d$pop("b")` returns the
 double `2` (R prints `2`). Only the dict's printed form uses Python
 repr, where doubles show `.0`.
-
-## Design
-
-- **Hash table only.** Storage is `new.env(hash = TRUE)`: lookup,
-  insert, delete and `length()` are O(1).
-- **Order is a linked list.** Nodes are threaded through the hash
-  table, so inserts and deletes stay O(1) and order is insertion
-  order. Updating a key keeps its place; deleting then re-adding
-  moves it to the end.
-- **Keys.** `1L`, `1.0` and `TRUE` are one key; `NULL` is one key;
-  a list / vector is a tuple key. `NA` equals `NA` in its family,
-  `NaN` is its own key, `-0.0` → `0.0`. Attributes on a key are
-  ignored. Functions, environments, dicts and data frames are
-  unhashable.
-- **References.** `d2 <- d` aliases; `d$copy()` is independent;
-  `clear()` is O(1).
 
 ## API mapping
 
@@ -97,14 +116,6 @@ opt in with `dict <- RDict` in your own script.
 | `d1 == d2`, `d1 != d2` | — | Same pairs, any order; `FALSE`/`TRUE` (not an error) vs a non-`RDict` |
 | `d1 \| d2` | — | Same as `rdict_merge`; parenthesise — `\|` binds looser than `==` |
 
-## Complexity
-
-| Operation | Cost |
-|---|---|
-| get / contains / set existing / delete / pop / popitem / length / clear | O(1) |
-| set new key | O(1) |
-| keys / values / items / copy / update / `==` | O(n) total, O(1) per element |
-
 ## Development
 
 Usethis + roxygen2 workflow: docs and `NAMESPACE` are generated
@@ -118,3 +129,7 @@ testthat::test_local()   # 223 checks
 No runtime dependencies beyond base R (R ≥ 4.0) and `utils` (for
 `str()`). `testthat (>= 3.0.0)` is suggested, tests only. Verified
 against GNU R 4.6.2; `R CMD check --as-cran`: 0 errors, 0 warnings.
+
+## License
+
+MIT — see [LICENSE.md](LICENSE.md). Copyright (c) 2026 vloeibaarglas.
