@@ -29,7 +29,7 @@
     return(as.character(x))
   }
   if (is.double(x)) {
-    # is.na(NaN) is TRUE in R, so test NaN first (as in .num_encode).
+    # is.na(NaN) is TRUE in R, so test NaN first (as in .encode_key).
     if (is.nan(x)) return("nan")
     if (is.na(x)) return("NA")
     if (is.infinite(x)) return(if (x > 0) "inf" else "-inf")

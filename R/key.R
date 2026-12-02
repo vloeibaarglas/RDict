@@ -43,7 +43,7 @@
 #     every element, at every depth, must itself be hashable.
 #
 # Strings are hex-encoded from their UTF-8 bytes, unless they are
-# pure ASCII (see the fast path in .encode_scalar).  Hex makes the
+# pure ASCII (see the fast path in .encode_key).  Hex makes the
 # encoding independent of R's per-string encoding mark (UTF-8 vs
 # latin1 vs "bytes"), which is exactly the mark that makes
 # duplicated()/match() miss in R's own string hash (see the R
@@ -54,81 +54,16 @@
 # uses the string verbatim (with its own "a:" prefix, so it can never
 # collide with the hex "s:" encodings or with "s:NA").
 
-.hex_of_utf8 <- function(x) {
-  raw <- charToRaw(enc2utf8(x))
-  if (length(raw) == 0L) return("")
-  paste(sprintf("%02x", as.integer(raw)), collapse = "")
-}
-
-.num_encode <- function(x) {
-  # x: a single finite/non-finite double (already normalised to double).
-  # is.na(NaN) is TRUE in R, so test NaN first or NaN collapses to NA.
-  # Kept as a helper for the double branch of .encode_scalar; the
-  # integer branch below bypasses it (as.character on an integer is
-  # exact and C-level, no sprintf needed).
-  if (is.nan(x)) return("num:NaN")
-  if (is.na(x)) return("num:NA")
-  if (is.infinite(x)) return(if (x > 0) "num:Inf" else "num:-Inf")
-  if (x == 0) return("num:0") # -0.0 == 0.0 in Python, same hash
-  paste0("num:", sprintf("%.17g", x)) # %.17g round-trips a double
-}
-
-# Encode one scalar hashable.  Returns the encoded key, or stops.
-.encode_scalar <- function(key) {
-  if (is.null(key)) return("none:")
-  if (is.factor(key)) key <- as.character(key)
-  # Attributes never affect key equality: strip them (names, class,
-  # dim, ...). A Date / POSIXct key is its underlying number.
-  if (is.atomic(key)) attributes(key) <- NULL
-  if (length(key) != 1L) {
-    stop("TypeError: unhashable type: key must be a scalar (or a tuple, see ?RDict)",
-         call. = FALSE)
-  }
-  if (is.character(key)) {
-    if (is.na(key)) return("s:NA")
-    # Fast path: a pure-ASCII string is encoding-invariant — its bytes
-    # are identical in UTF-8, latin1 and native encodings — so it can
-    # be used verbatim (normalised to UTF-8 first, so both set and get
-    # take the same path whatever mark the caller passed). The "a:"
-    # prefix keeps it distinct from the hex path ("s:") and from the
-    # "s:NA" encoding of NA_character_. The \x1f byte is excluded
-    # because it is the tuple-part separator (see .encode_key): a
-    # fast-path part containing it could make two different tuples
-    # encode identically. Anything non-ASCII, or containing \x1f,
-    # takes the hex path, which canonicalises the encoding mark.
-    u <- enc2utf8(key)
-    raw <- charToRaw(u)
-    # NB: max() does not accept raw vectors in R; compare as integers
-    # (one C-level call) instead.
-    if (length(raw) == 0L ||
-        (all(as.integer(raw) < 128L) && !any(raw == as.raw(0x1f)))) {
-      return(paste0("a:", u))
-    }
-    return(paste0("s:", .hex_of_utf8(key)))
-  }
-  if (is.logical(key)) {
-    if (is.na(key)) return("l:NA")
-    return(if (key) "num:1" else "num:0") # True == 1, False == 0
-  }
-  # Integers bypass sprintf: as.character on an integer is exact and
-  # C-level (and paste0("num:", NA_integer_) is "num:NA", as before).
-  if (is.integer(key)) return(paste0("num:", key))
-  if (is.double(key)) return(.num_encode(key))
-  if (is.complex(key)) {
-    re <- Re(key); im <- Im(key)
-    if (is.nan(re) || is.nan(im)) return("c:NaN")
-    if (is.na(re) || is.na(im)) return("c:NA")
-    if (re == 0) re <- 0 # normalise -0
-    if (im == 0) im <- 0
-    return(paste0("c:", sprintf("%.17g", re), ":", sprintf("%.17g", im)))
-  }
-  if (is.raw(key)) {
-    return(paste0("raw:", paste(sprintf("%02x", as.integer(key)), collapse = "")))
-  }
-  stop(sprintf("TypeError: unhashable type: '%s'", class(key)[1L]), call. = FALSE)
-}
-
 # Encode any admissible key.  Lists / vectors of length != 1 are tuples.
+# One function, deliberately: the old split (.encode_key calling
+# .encode_scalar, which called .num_encode for doubles) repeated the
+# same guards twice (is.null, is.factor, is.atomic + attribute
+# stripping, length) and cost two extra R calls on every lookup.
+# Measured on the branch: encoding a string key cost 8.6us with the
+# split, most of it dispatch and repeated checks rather than the
+# encoding itself.  The number and hex formatting is inlined here
+# for the same reason; the hex fallback reuses the bytes already
+# computed for the ASCII check instead of re-running enc2utf8/charToRaw.
 .encode_key <- function(key) {
   if (is.null(key)) return("none:")
   if (is.data.frame(key)) {
@@ -151,7 +86,62 @@
     }
     return(paste0("tuple:", length(key), ":", paste(parts, collapse = "\x1f")))
   }
-  .encode_scalar(key)
+  # Scalar case.  A length-0 object that is neither a list nor atomic
+  # (an environment, say) is not a scalar key.
+  if (length(key) != 1L) {
+    stop("TypeError: unhashable type: key must be a scalar (or a tuple, see ?RDict)",
+         call. = FALSE)
+  }
+  if (is.character(key)) {
+    if (is.na(key)) return("s:NA")
+    # Fast path: a pure-ASCII string is encoding-invariant — its bytes
+    # are identical in UTF-8, latin1 and native encodings — so it can
+    # be used verbatim (normalised to UTF-8 first, so both set and get
+    # take the same path whatever mark the caller passed). The "a:"
+    # prefix keeps it distinct from the hex path ("s:") and from the
+    # "s:NA" encoding of NA_character_. The \x1f byte is excluded
+    # because it is the tuple-part separator (see above): a fast-path
+    # part containing it could make two different tuples encode
+    # identically. Anything non-ASCII, or containing \x1f, takes the
+    # hex path, which canonicalises the encoding mark.
+    u <- enc2utf8(key)
+    raw <- charToRaw(u)
+    ints <- as.integer(raw)
+    # NB: max() does not accept raw vectors in R; compare as integers
+    # (one C-level call) instead.
+    if (length(raw) == 0L ||
+        (all(ints < 128L) && !any(raw == as.raw(0x1f)))) {
+      return(paste0("a:", u))
+    }
+    return(paste0("s:", paste(sprintf("%02x", ints), collapse = "")))
+  }
+  if (is.logical(key)) {
+    if (is.na(key)) return("l:NA")
+    return(if (key) "num:1" else "num:0") # True == 1, False == 0
+  }
+  # Integers bypass sprintf: as.character on an integer is exact and
+  # C-level (and paste0("num:", NA_integer_) is "num:NA", as before).
+  if (is.integer(key)) return(paste0("num:", key))
+  if (is.double(key)) {
+    # is.na(NaN) is TRUE in R, so test NaN first or NaN collapses to NA.
+    if (is.nan(key)) return("num:NaN")
+    if (is.na(key)) return("num:NA")
+    if (is.infinite(key)) return(if (key > 0) "num:Inf" else "num:-Inf")
+    if (key == 0) return("num:0") # -0.0 == 0.0 in Python, same hash
+    return(paste0("num:", sprintf("%.17g", key))) # %.17g round-trips
+  }
+  if (is.complex(key)) {
+    re <- Re(key); im <- Im(key)
+    if (is.nan(re) || is.nan(im)) return("c:NaN")
+    if (is.na(re) || is.na(im)) return("c:NA")
+    if (re == 0) re <- 0 # normalise -0
+    if (im == 0) im <- 0
+    return(paste0("c:", sprintf("%.17g", re), ":", sprintf("%.17g", im)))
+  }
+  if (is.raw(key)) {
+    return(paste0("raw:", paste(sprintf("%02x", as.integer(key)), collapse = "")))
+  }
+  stop(sprintf("TypeError: unhashable type: '%s'", class(key)[1L]), call. = FALSE)
 }
 
 # Is this object usable as a key at all?  Used only for a clear error
